@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Polybius Cipher</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #0a0a0a;
+    font-family: 'Courier New', monospace;
+    color: #00ff41;
+    user-select: none;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100vw;
+    height: 100vh;
+    gap: 18px;
+  }
+
+  h1 {
+    font-size: 1.5rem;
+    letter-spacing: 0.3em;
+    color: #00ff41;
+    text-shadow: 0 0 12px #00ff41aa;
+    text-transform: uppercase;
+  }
+
+  /* ── CIPHER GRID AREA ── */
+  #cipher-area {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* vertical slider track sits LEFT of the grid */
+  #v-track {
+    position: relative;
+    width: 18px;
+    height: 250px;
+    margin-right: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* horizontal slider track sits ABOVE the grid */
+  #h-track {
+    position: absolute;
+    top: -24px;
+    left: 36px; /* offset for v-track + corner */
+    width: 250px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .track-line {
+    background: #00ff4166;
+    border-radius: 3px;
+  }
+  #v-track .track-line { width: 3px; height: 100%; }
+  #h-track .track-line { height: 3px; width: 100%; }
+
+  .slider-handle {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    cursor: grab;
+    z-index: 10;
+    transition: filter 0.1s;
+  }
+  .slider-handle:active { cursor: grabbing; filter: brightness(1.4); }
+
+  /* two-line handle graphic */
+  .handle-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: center;
+    justify-content: center;
+  }
+  .handle-lines span {
+    display: block;
+    background: #00ff41;
+    border-radius: 2px;
+    box-shadow: 0 0 6px #00ff41;
+  }
+  #v-handle .handle-lines span { width: 18px; height: 2px; }
+  #h-handle .handle-lines span { width: 2px; height: 18px; }
+
+  /* crosshair lines drawn over the grid */
+  #h-line, #v-line {
+    position: absolute;
+    pointer-events: none;
+    z-index: 5;
+    transition: top 0.08s, left 0.08s;
+  }
+  #h-line {
+    left: 36px;
+    width: 250px;
+    height: 2px;
+    background: rgba(0,255,65,0.35);
+    box-shadow: 0 0 8px #00ff4199;
+  }
+  #v-line {
+    top: 0;
+    width: 2px;
+    height: 250px;
+    background: rgba(0,255,65,0.35);
+    box-shadow: 0 0 8px #00ff4199;
+  }
+
+  /* ── GRID ── */
+  #grid-wrapper {
+    position: relative;
+  }
+
+  table {
+    border-collapse: collapse;
+  }
+
+  td {
+    width: 50px; height: 50px;
+    text-align: center; vertical-align: middle;
+    font-size: 1.1rem; font-weight: bold;
+    border: 1px solid #00aa2a;
+    position: relative;
+    transition: background 0.15s;
+  }
+
+  td.header-cell {
+    background: #00aa2a;
+    color: #000;
+    font-size: 0.9rem;
+  }
+
+  td.letter-cell {
+    background: #001a00;
+    color: #00ff41;
+    cursor: default;
+  }
+
+  td.corner { background: transparent; border: none; }
+
+  td.highlighted {
+    background: #00ff41 !important;
+    color: #000 !important;
+    box-shadow: 0 0 16px #00ff41;
+    z-index: 2;
+  }
+
+  td.row-highlight { background: #003300 !important; }
+  td.col-highlight { background: #003300 !important; }
+
+  /* ── INPUT AREA ── */
+  #input-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: 340px;
+  }
+
+  #msg-input {
+    width: 100%;
+    padding: 10px 14px;
+    background: #001a00;
+    border: 1px solid #00aa2a;
+    color: #00ff41;
+    font-family: 'Courier New', monospace;
+    font-size: 1rem;
+    outline: none;
+    border-radius: 3px;
+    letter-spacing: 0.05em;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  #msg-input::placeholder { color: #006620; }
+  #msg-input:focus { border-color: #00ff41; box-shadow: 0 0 10px #00ff4155; }
+
+  #encoded-output {
+    font-size: 1rem;
+    letter-spacing: 0.15em;
+    color: #00ff41;
+    min-height: 22px;
+    text-align: center;
+    text-shadow: 0 0 8px #00ff41aa;
+    word-break: break-all;
+    width: 100%;
+  }
+
+  #decode-btn {
+    display: none;
+    padding: 10px 32px;
+    background: transparent;
+    border: 2px solid #00ff41;
+    color: #00ff41;
+    font-family: 'Courier New', monospace;
+    font-size: 1rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 3px;
+    box-shadow: 0 0 10px #00ff4155;
+    transition: background 0.2s, box-shadow 0.2s;
+  }
+  #decode-btn:hover {
+    background: #00ff4122;
+    box-shadow: 0 0 20px #00ff4199;
+  }
+
+  /* ── DECODE ANIMATION AREA ── */
+  #decode-area {
+    width: 340px;
+    min-height: 28px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .fly-letter {
+    font-size: 1.3rem;
+    font-weight: bold;
+    color: #00ff41;
+    text-shadow: 0 0 10px #00ff41;
+    opacity: 0;
+    transform: translateY(-20px);
+    transition: opacity 0.3s, transform 0.3s;
+  }
+  .fly-letter.land {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* ── FINAL MESSAGE OVERLAY ── */
+  #final-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #000000cc;
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 20px;
+    cursor: pointer;
+  }
+  #final-overlay.show { display: flex; }
+
+  #final-msg {
+    font-size: clamp(1.8rem, 5vw, 3.5rem);
+    font-weight: bold;
+    color: #00ff41;
+    text-shadow: 0 0 30px #00ff41, 0 0 60px #00ff4177;
+    text-align: center;
+    padding: 0 24px;
+    animation: popIn 0.5s cubic-bezier(0.175,0.885,0.32,1.275) both;
+    letter-spacing: 0.12em;
+    max-width: 90vw;
+    word-break: break-word;
+  }
+
+  @keyframes popIn {
+    from { transform: scale(0.4); opacity: 0; }
+    to   { transform: scale(1);   opacity: 1; }
+  }
+
+  #final-overlay p {
+    color: #00aa2a;
+    font-size: 0.85rem;
+    letter-spacing: 0.1em;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1> </h1>
+
+  <!-- CIPHER GRID AREA -->
+  <div id="cipher-area">
+    <!-- Horizontal crosshair line over grid -->
+    <div id="h-line"></div>
+    <!-- Vertical crosshair line over grid -->
+    <div id="v-line"></div>
+
+    <!-- Vertical slider (left of grid) -->
+    <div id="v-track">
+      <div class="track-line"></div>
+      <div id="v-handle" class="slider-handle">
+        <div class="handle-lines"><span></span><span></span></div>
+      </div>
+    </div>
+
+    <div id="grid-wrapper">
+      <!-- Horizontal slider (above grid) -->
+      <div id="h-track">
+        <div class="track-line"></div>
+        <div id="h-handle" class="slider-handle">
+          <div class="handle-lines"><span></span><span></span></div>
+        </div>
+      </div>
+
+      <table id="grid"></table>
+    </div>
+  </div>
+
+  <!-- INPUT AREA -->
+  <div id="input-area">
+    <input id="msg-input" type="text" placeholder="Type message and press Enter…" autocomplete="off" spellcheck="false" />
+    <div id="encoded-output"></div>
+    <button id="decode-btn">▶ Decode</button>
+    <div id="decode-area"></div>
+  </div>
+</div>
+
+<!-- FINAL MESSAGE OVERLAY -->
+<div id="final-overlay">
+  <div id="final-msg"></div>
+  <p>click anywhere to dismiss</p>
+</div>
+
+<script>
+// ── DATA ──
+const GRID = [
+  ['','1','2','3','4','5'],
+  ['1','A','B','C','D','E'],
+  ['2','F','G','H','I/J','K'],
+  ['3','L','M','N','O','P'],
+  ['4','Q','R','S','T','U'],
+  ['5','V','W','X','Y','Z'],
+];
+
+const ENCODE_MAP = {};
+const DECODE_MAP = {};
+['A','B','C','D','E','F','G','H','I','J','K','L','M',
+ 'N','O','P','Q','R','S','T','U','V','W','X','Y','Z'].forEach(ch => {
+  for (let r = 1; r <= 5; r++) {
+    for (let c = 1; c <= 5; c++) {
+      const cell = GRID[r][c];
+      if (cell.includes(ch)) {
+        ENCODE_MAP[ch] = `${r}${c}`;
+        if (!DECODE_MAP[`${r}${c}`]) DECODE_MAP[`${r}${c}`] = ch === 'I' ? 'I' : ch;
+      }
+    }
+  }
+});
+DECODE_MAP['23'] = 'I'; // I/J → I
+
+// ── BUILD TABLE ──
+const table = document.getElementById('grid');
+for (let r = 0; r < 6; r++) {
+  const tr = document.createElement('tr');
+  for (let c = 0; c < 6; c++) {
+    const td = document.createElement('td');
+    td.textContent = GRID[r][c];
+    td.dataset.row = r; td.dataset.col = c;
+    if (r === 0 && c === 0) td.className = 'corner';
+    else if (r === 0 || c === 0) td.className = 'header-cell';
+    else td.className = 'letter-cell';
+    tr.appendChild(td);
+  }
+  table.appendChild(tr);
+}
+
+// ── GRID GEOMETRY ──
+const CELL = 50; // px per cell
+const GRID_COLS = 5; // data cols (1–5)
+const GRID_ROWS = 5;
+
+// col index 1..5 → x centre within grid (relative to grid left)
+function colToX(col) { return (col - 0.5) * CELL + CELL; } // +CELL for header col
+function rowToY(row) { return (row - 0.5) * CELL + CELL; }
+
+// ── SLIDER STATE ──
+let sliderCol = 1, sliderRow = 1; // 1-indexed
+
+const hHandle = document.getElementById('h-handle');
+const vHandle = document.getElementById('v-handle');
+const hLine   = document.getElementById('h-line');
+const vLine   = document.getElementById('v-line');
+const hTrack  = document.getElementById('h-track');
+const vTrack  = document.getElementById('v-track');
+
+function positionSliders(col, row, animate) {
+  const gw = document.getElementById('grid-wrapper');
+  const gwRect = gw.getBoundingClientRect();
+  const htRect = hTrack.getBoundingClientRect();
+  const vtRect = vTrack.getBoundingClientRect();
+
+  // h-handle position within hTrack
+  const hPct = (col - 1) / 4; // 0..1
+  const hHandleX = hPct * (htRect.width - 0); // left offset within track
+  if (animate) {
+    hHandle.style.transition = 'left 0.35s ease';
+    vHandle.style.transition = 'top 0.35s ease';
+  } else {
+    hHandle.style.transition = '';
+    vHandle.style.transition = '';
+  }
+  hHandle.style.left = `${hHandleX}px`;
+
+  // v-handle position within vTrack
+  const vPct = (row - 1) / 4;
+  const vHandleY = vPct * (vtRect.height - 0);
+  vHandle.style.top = `${vHandleY}px`;
+
+  // crosshair lines
+  const cx = colToX(col);
+  const cy = rowToY(row);
+  hLine.style.top = `${cy}px`;
+  vLine.style.left = `${cx + CELL}px`; // +CELL for vTrack offset
+
+  highlightCells(col, row);
+}
+
+function highlightCells(col, row) {
+  document.querySelectorAll('td').forEach(td => {
+    const r = +td.dataset.row, c = +td.dataset.col;
+    td.classList.remove('highlighted','row-highlight','col-highlight');
+    if (r === row && c === col) td.classList.add('highlighted');
+    else if (r === row && c > 0) td.classList.add('row-highlight');
+    else if (c === col && r > 0) td.classList.add('col-highlight');
+  });
+}
+
+// ── DRAG LOGIC ──
+function makeDraggable(handle, axis) {
+  let dragging = false, startMouse, startVal;
+
+  handle.addEventListener('mousedown', e => {
+    dragging = true;
+    startMouse = axis === 'h' ? e.clientX : e.clientY;
+    startVal   = axis === 'h' ? sliderCol : sliderRow;
+    e.preventDefault();
+  });
+  handle.addEventListener('touchstart', e => {
+    dragging = true;
+    startMouse = axis === 'h' ? e.touches[0].clientX : e.touches[0].clientY;
+    startVal   = axis === 'h' ? sliderCol : sliderRow;
+    e.preventDefault();
+  }, {passive: false});
+
+  const move = (clientPos) => {
+    if (!dragging) return;
+    const trackEl = axis === 'h' ? hTrack : vTrack;
+    const trackLen = axis === 'h' ? trackEl.offsetWidth : trackEl.offsetHeight;
+    const delta = clientPos - startMouse;
+    const steps = Math.round(delta / (trackLen / 4));
+    let newVal = Math.min(5, Math.max(1, startVal + steps));
+    if (axis === 'h') { sliderCol = newVal; }
+    else              { sliderRow = newVal; }
+    positionSliders(sliderCol, sliderRow, false);
+  };
+
+  document.addEventListener('mousemove', e => move(axis === 'h' ? e.clientX : e.clientY));
+  document.addEventListener('touchmove', e => move(axis === 'h' ? e.touches[0].clientX : e.touches[0].clientY), {passive: false});
+  document.addEventListener('mouseup',  () => { dragging = false; });
+  document.addEventListener('touchend', () => { dragging = false; });
+}
+
+makeDraggable(hHandle, 'h');
+makeDraggable(vHandle, 'v');
+
+// init positions after layout
+window.addEventListener('load', () => {
+  positionSliders(1, 1, false);
+});
+
+// ── ENCODE ──
+let encodedPairs = []; // [{pair:'11',letter:'A'}, ...]
+
+const msgInput     = document.getElementById('msg-input');
+const encodedOut   = document.getElementById('encoded-output');
+const decodeBtn    = document.getElementById('decode-btn');
+const decodeArea   = document.getElementById('decode-area');
+
+msgInput.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const raw = msgInput.value.trim().toUpperCase();
+  if (!raw) return;
+
+  encodedPairs = [];
+  let displayParts = [];
+  for (const ch of raw) {
+    if (ch === ' ') {
+      encodedPairs.push({pair: '  ', letter: ' '});
+      displayParts.push('  ');
+    } else if (ENCODE_MAP[ch]) {
+      encodedPairs.push({pair: ENCODE_MAP[ch], letter: ch});
+      displayParts.push(ENCODE_MAP[ch]);
+    }
+  }
+
+  msgInput.value = '';
+  encodedOut.textContent = displayParts.join(' ');
+  decodeBtn.style.display = 'inline-block';
+  decodeArea.innerHTML = '';
+});
+
+// ── DECODE ANIMATION ──
+decodeBtn.addEventListener('click', () => {
+  if (!encodedPairs.length) return;
+  decodeBtn.style.display = 'none';
+  decodeArea.innerHTML = '';
+  encodedOut.textContent = '';
+  animateDecode(0, '');
+});
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function animateDecode(idx, decoded) {
+  if (idx >= encodedPairs.length) {
+    showFinalMessage(decoded);
+    return;
+  }
+
+  const {pair, letter} = encodedPairs[idx];
+
+  if (pair.trim() === '') {
+    // space
+    const sp = document.createElement('span');
+    sp.className = 'fly-letter land';
+    sp.textContent = ' ';
+    sp.style.display = 'inline-block';
+    sp.style.width = '14px';
+    decodeArea.appendChild(sp);
+    await sleep(200);
+    animateDecode(idx + 1, decoded + ' ');
+    return;
+  }
+
+  const row = +pair[0], col = +pair[1];
+
+  // animate sliders
+  sliderCol = col;
+  sliderRow = row;
+  positionSliders(col, row, true);
+
+  await sleep(500);
+
+  // flash highlighted cell
+  const cells = document.querySelectorAll('td');
+  let targetCell = null;
+  cells.forEach(td => {
+    if (+td.dataset.row === row && +td.dataset.col === col) targetCell = td;
+  });
+
+  if (targetCell) {
+    targetCell.style.transform = 'scale(1.3)';
+    targetCell.style.transition = 'transform 0.2s';
+    await sleep(200);
+    targetCell.style.transform = '';
+  }
+
+  // create fly-letter
+  const span = document.createElement('span');
+  span.className = 'fly-letter';
+  span.textContent = letter;
+  decodeArea.appendChild(span);
+
+  await sleep(50);
+  span.classList.add('land');
+
+  await sleep(350);
+
+  animateDecode(idx + 1, decoded + letter);
+}
+
+function showFinalMessage(msg) {
+  const overlay = document.getElementById('final-overlay');
+  const finalMsg = document.getElementById('final-msg');
+  finalMsg.textContent = msg;
+  overlay.classList.add('show');
+}
+
+document.getElementById('final-overlay').addEventListener('click', () => {
+  document.getElementById('final-overlay').classList.remove('show');
+  decodeArea.innerHTML = '';
+  encodedPairs = [];
+});
+</script>
+</body>
+</html>
